@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-eWNw6bqacwVO6jZdA+7ET+tl8jzgZMJbS0AwyuPyuVc=' 'sha256-y80GJAREbLuJdKWQarZBdbWPCP+9rK/ka369MX4Lf2U='; style-src 'sha256-147vgRPMh1AgK33nc67Jlr6MUzS5S9fytLUywR1SFng='; img-src data:; connect-src https://jy5na6mil5.execute-api.us-east-2.amazonaws.com; base-uri 'none'; form-action 'none'">
-<script>(function () { var q = location.search; window.__ffq = q; if (q) { try { history.replaceState(null, "", location.pathname); } catch (e) {} } })();</script>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-6NCwpXVzJGZnlINLs/gV8sNSnDlXi22RMZH8H2qT73U=' 'sha256-tR2ZGOUfZhOx3iRIL/q3df5HejkDFiqaFx6gI5F9dtQ='; style-src 'sha256-147vgRPMh1AgK33nc67Jlr6MUzS5S9fytLUywR1SFng='; img-src data:; connect-src https://jy5na6mil5.execute-api.us-east-2.amazonaws.com; base-uri 'none'; form-action 'none'">
+<script>(function () { var q = location.search; var framed = true; try { framed = window.top !== window.self; } catch (e) { framed = true; } window.__ffq = framed ? "" : q; window.__ffFramed = framed; if (q) { try { history.replaceState(null, "", location.pathname); } catch (e) {} } })();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" href="data:,">
@@ -33,11 +33,13 @@ input { font:inherit; font-size:22px; letter-spacing:2px; text-transform:upperca
 <script>
 "use strict";
 // TV sign-in with a phone (ADR 0047, #4695). Security rules (#4360 reviews): the URL was stripped by the head script,
-// approve only after a state match and the player's tap, deviceName only as text, the authorization code only in memory.
-const CFG = {"apiBase": "https://jy5na6mil5.execute-api.us-east-2.amazonaws.com", "hostedUi": "https://auth-dev.playfrostforge.com", "clientId": "5fchup70m1gtuk69mupppjpofm", "redirectUri": "https://playfrostforge.com/tv/dev/"};
+// approve only after a state match and the player's tap, deviceName only as text, the authorization code only in memory,
+// nothing shown inside a frame (clickjacking: a meta CSP cannot set frame-ancestors and Pages sends no headers, #4786).
+// apple: baked per stage by build_legal.py (prod follows delete-account-config.json, dev true); false hides the button.
+const CFG = {"apiBase": "https://jy5na6mil5.execute-api.us-east-2.amazonaws.com", "hostedUi": "https://auth-dev.playfrostforge.com", "clientId": "5fchup70m1gtuk69mupppjpofm", "redirectUri": "https://playfrostforge.com/tv/dev/", "apple": true};
 const SCOPE = "openid aws.cognito.signin.user.admin";
 const KEY = "ff_tv_link";
-const LINK_TTL_S = 600;
+const LINK_TTL_S = 600; // must equal LINK_TTL_S in server/src/services/deviceLinkService.ts (only used for the "created {a} min ago" line)
 const T = {
   en: {
     title: "Sign in on your TV", enter: "Type the code shown on your TV.", next: "Continue", checking: "Checking...",
@@ -51,7 +53,7 @@ const T = {
     retry: "Try again", failed: "Something went wrong. Start again on the TV.", cancelled: "Cancelled. Nothing was sent to the TV.",
     badState: "This sign-in did not start on this page. Start again on the TV.", again: "Enter a code",
     storage: "This browser blocks the storage this page needs. Try another browser.",
-    unavailable: "TV sign-in is not available right now.", foot: "Frostforge never shows this page unless your TV asked for it."
+    unavailable: "TV sign-in is not available right now.", framed: "For your safety, open this page directly in your browser.", foot: "Frostforge never shows this page unless your TV asked for it."
   },
   "pt-br": {
     title: "Entrar na sua TV", enter: "Digite o código que aparece na sua TV.", next: "Continuar", checking: "Verificando...",
@@ -65,7 +67,7 @@ const T = {
     retry: "Tentar de novo", failed: "Algo deu errado. Comece de novo na TV.", cancelled: "Cancelado. Nada foi enviado para a TV.",
     badState: "Este login não começou nesta página. Comece de novo na TV.", again: "Digitar um código",
     storage: "Este navegador bloqueia o armazenamento que a página precisa. Tente outro navegador.",
-    unavailable: "O login pela TV não está disponível agora.", foot: "O Frostforge só mostra esta página quando a sua TV pede."
+    unavailable: "O login pela TV não está disponível agora.", framed: "Para a sua segurança, abra esta página direto no navegador.", foot: "O Frostforge só mostra esta página quando a sua TV pede."
   },
   es: {
     title: "Iniciar sesión en tu TV", enter: "Escribe el código que aparece en tu TV.", next: "Continuar", checking: "Verificando...",
@@ -79,7 +81,7 @@ const T = {
     retry: "Reintentar", failed: "Algo salió mal. Empieza de nuevo en la TV.", cancelled: "Cancelado. No se envió nada a la TV.",
     badState: "Este inicio de sesión no empezó en esta página. Empieza de nuevo en la TV.", again: "Escribir un código",
     storage: "Este navegador bloquea el almacenamiento que necesita la página. Prueba otro navegador.",
-    unavailable: "El inicio de sesión en TV no está disponible ahora.", foot: "Frostforge solo muestra esta página cuando tu TV lo pide."
+    unavailable: "El inicio de sesión en TV no está disponible ahora.", framed: "Por tu seguridad, abre esta página directamente en tu navegador.", foot: "Frostforge solo muestra esta página cuando tu TV lo pide."
   }
 };
 const LANG = (() => {
@@ -88,7 +90,6 @@ const LANG = (() => {
 })();
 const t = (k, v) => String(T[LANG][k] || T.en[k]).replace("{n}", v && v.n !== undefined ? v.n : "").replace("{a}", v && v.a !== undefined ? v.a : "");
 const app = document.getElementById("app");
-const q = new URLSearchParams(window.__ffq || "");
 let authCode = null; // the Cognito authorization code: memory only, dropped after approve or cancel
 
 function el(tag, text, cls) {
@@ -153,7 +154,7 @@ async function lookup(raw) {
   const ch = res.body.codeChallenge;
   show(...deviceLines(res.body), el("p", t("pick")),
     button(t("google"), "google", () => signIn(userCode, ch, "Google"), true),
-    button(t("apple"), "apple", () => signIn(userCode, ch, "SignInWithApple")));
+    CFG.apple === true ? button(t("apple"), "apple", () => signIn(userCode, ch, "SignInWithApple")) : null);
 }
 // Step 2: Hosted UI with the TV's challenge and a fresh state kept in this tab only.
 function signIn(userCode, challenge, provider) {
@@ -165,14 +166,13 @@ function signIn(userCode, challenge, provider) {
   location.assign(CFG.hostedUi.replace(/\/$/, "") + "/oauth2/authorize?" + p);
 }
 // Step 3: back from the Hosted UI. The stored state is used once; a missing or different state never reaches approve.
-async function back() {
+async function back(state, code, error) {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch (e) { saved = null; }
   try { sessionStorage.removeItem(KEY); } catch (e) { /* nothing stored */ }
-  const state = q.get("state"), code = q.get("code");
   const userCode = saved && typeof saved === "object" ? cleanCode(saved.userCode) : null;
   if (!saved || typeof saved.state !== "string" || !saved.state || !state || saved.state !== state || !userCode) return restart(t("badState"));
-  if (q.get("error") || !code) return restart(t("cancelled"));
+  if (error || !code) return restart(t("cancelled"));
   show(el("p", t("checking")));
   const res = await api("/device-link/lookup", { userCode });
   if (res.status !== 200) return restart(errorText(res));
@@ -201,10 +201,17 @@ document.documentElement.lang = LANG === "pt-br" ? "pt-BR" : LANG === "es" ? "es
 document.title = "Frostforge - " + t("title");
 document.getElementById("h").textContent = t("title");
 document.getElementById("foot").textContent = t("foot");
-if (!CFG.apiBase || !CFG.hostedUi || !CFG.clientId || !CFG.redirectUri) show(el("p", t("unavailable"), "err"));
-else if (q.has("state") || q.has("error")) back();
-else if (q.get("code")) lookup(q.get("code"));
-else askCode("");
+(() => {
+  // The query (QR code or Hosted UI callback) is read once into locals, then the global copy is gone (#4786).
+  const q = new URLSearchParams(window.__ffq || "");
+  try { delete window.__ffq; } catch (e) { /* not deletable */ }
+  if ("__ffq" in window) window.__ffq = "";
+  if (window.__ffFramed !== false) return show(el("p", t("framed"), "err"));
+  if (!CFG.apiBase || !CFG.hostedUi || !CFG.clientId || !CFG.redirectUri) return show(el("p", t("unavailable"), "err"));
+  if (q.has("state") || q.has("error")) return back(q.get("state"), q.get("code"), q.get("error"));
+  if (q.get("code")) return lookup(q.get("code"));
+  askCode("");
+})();
 </script>
 </body>
 </html>
